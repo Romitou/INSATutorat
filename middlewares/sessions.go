@@ -19,12 +19,13 @@ func SessionHandler() gin.HandlerFunc {
 		MaxAge:   60 * 60 * 24 * 90, // 3 months
 		Secure:   os.Getenv("HTTP_SECURE") != "false",
 		HttpOnly: true,
+		// Lax : le cookie n'est pas envoyé sur les requêtes cross-site non sûres (POST, etc.)
+		SameSite: http.SameSiteLaxMode,
 	}
 
 	if os.Getenv("DEV_MODE") == "true" {
 		opts.Domain = ""
 		opts.Secure = false
-		opts.SameSite = http.SameSiteLaxMode
 	}
 
 	store.Options(opts)

@@ -40,6 +40,7 @@ func main() {
 	// middlewares étant utilisés dans certaines routes
 	corsMiddleware := middlewares.CorsHandler()
 	errorsMiddleware := middlewares.ErrorHandler()
+	csrfMiddleware := middlewares.CsrfHandler()
 	sessionMiddleware := middlewares.SessionHandler()
 	userMiddleware := middlewares.UserHandler()
 	adminMiddleware := middlewares.AdminHandler()
@@ -50,6 +51,7 @@ func main() {
 	// utilisation des middlewares généraux
 	router.Use(errorsMiddleware)
 	router.Use(corsMiddleware)
+	router.Use(csrfMiddleware)
 	router.Use(sessionMiddleware)
 
 	// logique d'authentification
@@ -64,7 +66,7 @@ func main() {
 
 		authRouter.GET("/config", auth.GetConfig())
 		authRouter.GET("/self", userMiddleware, auth.Self())
-		authRouter.GET("/logout", auth.Logout())
+		authRouter.POST("/logout", auth.Logout())
 	}
 
 	// récapitulatifs des affectations (page principale)

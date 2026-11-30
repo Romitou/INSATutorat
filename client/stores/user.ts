@@ -38,7 +38,7 @@ export const useUserStore = defineStore('user', {
         },
         async logout() {
             const toast = useToast()
-            const res = await useApiFetch('/auth/logout');
+            const res = await useApiFetch('/auth/logout', { method: 'POST' });
             if (res.ok) {
                 this.user = null
                 toast.success('Déconnexion réussie')

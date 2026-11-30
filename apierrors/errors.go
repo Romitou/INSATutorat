@@ -10,6 +10,12 @@ var BadRequest = PublicError{
 	Help:      "An error in the format of your query or in the format of the data is present. The query has not been processed.",
 }
 
+var CrossOriginRequest = PublicError{
+	HttpCode:  http.StatusForbidden,
+	ErrorCode: "CROSS_ORIGIN_REQUEST",
+	Help:      "Cross-origin state-changing requests are not allowed.",
+}
+
 var Unauthorized = PublicError{
 	HttpCode:  http.StatusUnauthorized,
 	ErrorCode: "UNAUTHORIZED",
