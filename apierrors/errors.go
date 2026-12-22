@@ -69,3 +69,9 @@ var RegistrationClosed = PublicError{
 	ErrorCode: "REGISTRATION_CLOSED",
 	Help:      "Registrations for this campaign are closed.",
 }
+
+var InvalidDuration = PublicError{
+	HttpCode:  http.StatusBadRequest,
+	ErrorCode: "INVALID_DURATION",
+	Help:      "The end date must be after the start date, and the duration must not exceed 90 minutes.",
+}

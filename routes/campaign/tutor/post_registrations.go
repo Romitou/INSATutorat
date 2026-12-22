@@ -136,8 +136,9 @@ func PostRegistrations() gin.HandlerFunc {
 				}
 			} else {
 				// s'il existe, on le met à jour avec le maxTutees
-				existingRegistration.MaxTutees = int(registerJson.MaxTutees[i])
-				if err := database.Get().Save(&existingRegistration).Error; err != nil {
+				// (uniquement cette colonne, pour ne pas écraser total_hours avec une valeur périmée)
+				if err := database.Get().Model(&existingRegistration).
+					Update("max_tutees", int(registerJson.MaxTutees[i])).Error; err != nil {
 					apierrors.DatabaseError(c, err)
 					return
 				}

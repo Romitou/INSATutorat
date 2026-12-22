@@ -1,9 +1,9 @@
 package hours
 
 import (
-	"errors"
 	"github.com/gin-gonic/gin"
 	"github.com/romitou/insatutorat/apierrors"
+	"github.com/romitou/insatutorat/core"
 	"github.com/romitou/insatutorat/database"
 	"github.com/romitou/insatutorat/database/models"
 	"gorm.io/gorm"
@@ -39,37 +39,6 @@ func PatchHour() gin.HandlerFunc {
 			return
 		}
 
-		var tutorSubject models.TutorSubject
-		if err := database.Get().
-			Where("id = ?", tutorSubjectId).
-			First(&tutorSubject).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				_ = c.Error(apierrors.NotFound)
-				return
-			}
-			apierrors.DatabaseError(c, err)
-			return
-		}
-
-		var hour models.TutorHour
-		if err := database.Get().
-			Where("id = ?", hourId).
-			Where("tutor_subject_id = ?", tutorSubject.ID).
-			Find(&hour).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				_ = c.Error(apierrors.NotFound)
-				return
-			}
-			apierrors.DatabaseError(c, err)
-			return
-		}
-
-		// on autorise seulement les admins et le tutoré à modifier l'heure
-		if !user.IsAdmin && hour.TuteeID != user.ID {
-			_ = c.Error(apierrors.Forbidden)
-			return
-		}
-
 		parsedStartDate, err := time.Parse("2006-01-02T15:04:05.000-07:00", input.StartDate)
 		if err != nil {
 			_ = c.Error(err)
@@ -82,48 +51,46 @@ func PatchHour() gin.HandlerFunc {
 			return
 		}
 
-		// on calculera un delta de temps pour mettre à jour le nombre d'heures,
-		// on stocke donc la durée originale avant de la modifier
-		originalDuration := hour.EndDate.Sub(hour.StartDate).Hours()
-
-		hour.StartDate = parsedStartDate
-		hour.EndDate = parsedEndDate
-
-		if err = database.Get().Save(&hour).Error; err != nil {
-			apierrors.DatabaseError(c, err)
+		if !core.IsValidSessionPeriod(parsedStartDate, parsedEndDate) {
+			_ = c.Error(apierrors.InvalidDuration)
 			return
 		}
 
-		// on met à jour le total d'heures du tuteur et du tutoré,
-		// on dispose déjà du tutorSubject, on va donc chercher le tutoré
-		var tuteeReg models.TuteeRegistration
-		if err = database.Get().
-			Where("tutee_id = ?", hour.TuteeID).
-			Where("tutor_subject_id = ?", tutorSubject.ID).
-			First(&tuteeReg).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				_ = c.Error(apierrors.NotFound)
-				return
+		var hour models.TutorHour
+		err = database.Get().Transaction(func(tx *gorm.DB) error {
+			tutorSubject, err := lockTutorSubject(tx, tutorSubjectId)
+			if err != nil {
+				return err
 			}
-			apierrors.DatabaseError(c, err)
-			return
-		}
 
-		// calcule le delta de temps
-		newDuration := hour.EndDate.Sub(hour.StartDate).Hours()
-		durationDelta := newDuration - originalDuration
+			if err = tx.
+				Where("id = ?", hourId).
+				Where("tutor_subject_id = ?", tutorSubject.ID).
+				First(&hour).Error; err != nil {
+				return err
+			}
 
-		// on met à jour le total d'heures du tutoré
-		tuteeReg.TotalHours += durationDelta
-		if err = database.Get().Save(&tuteeReg).Error; err != nil {
-			apierrors.DatabaseError(c, err)
-			return
-		}
+			// on autorise seulement les admins et le tutoré à modifier l'heure
+			if !user.IsAdmin && hour.TuteeID != user.ID {
+				return apierrors.Forbidden
+			}
 
-		// on met à jour le total d'heures du tuteur
-		tutorSubject.TotalHours += durationDelta
-		if err = database.Get().Save(&tutorSubject).Error; err != nil {
-			apierrors.DatabaseError(c, err)
+			// on calculera un delta de temps pour mettre à jour le nombre d'heures,
+			// on stocke donc la durée originale avant de la modifier
+			originalDuration := hour.EndDate.Sub(hour.StartDate).Hours()
+
+			hour.StartDate = parsedStartDate
+			hour.EndDate = parsedEndDate
+
+			if err = tx.Save(&hour).Error; err != nil {
+				return err
+			}
+
+			newDuration := hour.EndDate.Sub(hour.StartDate).Hours()
+			return addToTotals(tx, tutorSubject.ID, hour.TuteeID, newDuration-originalDuration)
+		})
+		if err != nil {
+			handleTxError(c, err)
 			return
 		}
 

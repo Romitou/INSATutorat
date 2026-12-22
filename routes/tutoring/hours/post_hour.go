@@ -4,6 +4,7 @@ import (
 	"errors"
 	"github.com/gin-gonic/gin"
 	"github.com/romitou/insatutorat/apierrors"
+	"github.com/romitou/insatutorat/core"
 	"github.com/romitou/insatutorat/database"
 	"github.com/romitou/insatutorat/database/models"
 	"gorm.io/gorm"
@@ -33,32 +34,10 @@ func PostHour() gin.HandlerFunc {
 			return
 		}
 
-		var tutorSubject models.TutorSubject
-		if err := database.Get().
-			Where("id = ?", tutorSubjectId).
-			Preload("Tutees").
-			First(&tutorSubject).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				_ = c.Error(apierrors.NotFound)
-				return
-			}
-			apierrors.DatabaseError(c, err)
-			return
-		}
-
 		// on autorise uniquement le tutoré et les admins (le tuteur ne peut plus saisir les heures)
-		if !user.IsAdmin {
-			found := false
-			for _, tuteeReg := range tutorSubject.Tutees {
-				if tuteeReg.TuteeID == input.TuteeId && tuteeReg.TuteeID == user.ID {
-					found = true
-					break
-				}
-			}
-			if !found {
-				_ = c.Error(apierrors.Forbidden)
-				return
-			}
+		if !user.IsAdmin && input.TuteeId != user.ID {
+			_ = c.Error(apierrors.Forbidden)
+			return
 		}
 
 		parsedStartDate, err := time.Parse("2006-01-02T15:04:05.000-07:00", input.StartDate)
@@ -73,44 +52,44 @@ func PostHour() gin.HandlerFunc {
 			return
 		}
 
-		hour := models.TutorHour{
-			TutorSubjectID: tutorSubject.ID,
-			TuteeID:        input.TuteeId,
-			StartDate:      parsedStartDate,
-			EndDate:        parsedEndDate,
-		}
-
-		if err = database.Get().Create(&hour).Error; err != nil {
-			apierrors.DatabaseError(c, err)
+		if !core.IsValidSessionPeriod(parsedStartDate, parsedEndDate) {
+			_ = c.Error(apierrors.InvalidDuration)
 			return
 		}
 
-		// on met à jour le total d'heures du tuteur et du tutoré,
-		// on dispose déjà du tutorSubject, on va donc chercher le tutoré
-		var tuteeReg models.TuteeRegistration
-		if err = database.Get().
-			Where("tutee_id = ?", input.TuteeId).
-			Where("tutor_subject_id = ?", tutorSubject.ID).
-			First(&tuteeReg).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				_ = c.Error(apierrors.NotFound)
-				return
+		var hour models.TutorHour
+		err = database.Get().Transaction(func(tx *gorm.DB) error {
+			tutorSubject, err := lockTutorSubject(tx, tutorSubjectId)
+			if err != nil {
+				return err
 			}
-			apierrors.DatabaseError(c, err)
-			return
-		}
 
-		// on met à jour le total d'heures du tutoré
-		tuteeReg.TotalHours += hour.EndDate.Sub(hour.StartDate).Hours()
-		if err = database.Get().Save(&tuteeReg).Error; err != nil {
-			apierrors.DatabaseError(c, err)
-			return
-		}
+			// le tutoré doit être affecté à ce tutorat
+			var tuteeReg models.TuteeRegistration
+			if err = tx.
+				Where("tutee_id = ?", input.TuteeId).
+				Where("tutor_subject_id = ?", tutorSubject.ID).
+				First(&tuteeReg).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) && !user.IsAdmin {
+					return apierrors.Forbidden
+				}
+				return err
+			}
 
-		// on met à jour le total d'heures du tuteur
-		tutorSubject.TotalHours += hour.EndDate.Sub(hour.StartDate).Hours()
-		if err = database.Get().Save(&tutorSubject).Error; err != nil {
-			apierrors.DatabaseError(c, err)
+			hour = models.TutorHour{
+				TutorSubjectID: tutorSubject.ID,
+				TuteeID:        input.TuteeId,
+				StartDate:      parsedStartDate,
+				EndDate:        parsedEndDate,
+			}
+			if err = tx.Create(&hour).Error; err != nil {
+				return err
+			}
+
+			return addToTotals(tx, tutorSubject.ID, input.TuteeId, hour.EndDate.Sub(hour.StartDate).Hours())
+		})
+		if err != nil {
+			handleTxError(c, err)
 			return
 		}
 

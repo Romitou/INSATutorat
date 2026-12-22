@@ -4,6 +4,7 @@ import (
 	"errors"
 	"github.com/gin-gonic/gin"
 	"github.com/romitou/insatutorat/apierrors"
+	"github.com/romitou/insatutorat/core"
 	"github.com/romitou/insatutorat/database"
 	"github.com/romitou/insatutorat/database/models"
 	"gorm.io/gorm"
@@ -85,6 +86,11 @@ func PatchLesson() gin.HandlerFunc {
 		parsedEndDate, err := time.Parse("2006-01-02T15:04:05.000-07:00", input.EndDate)
 		if err != nil {
 			_ = c.Error(err)
+			return
+		}
+
+		if !core.IsValidSessionPeriod(parsedStartDate, parsedEndDate) {
+			_ = c.Error(apierrors.InvalidDuration)
 			return
 		}
 
