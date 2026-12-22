@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gofrs/uuid"
+	"github.com/gofrs/uuid/v5"
 	"github.com/romitou/insatutorat/apierrors"
 	"github.com/romitou/insatutorat/core"
 	"github.com/romitou/insatutorat/database"

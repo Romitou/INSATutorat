@@ -6,7 +6,7 @@
     "build": "maizzle build production"
   },
   "dependencies": {
-    "@maizzle/framework": "latest",
-    "tailwindcss-preset-email": "latest"
+    "@maizzle/framework": "^5.5.0",
+    "tailwindcss-preset-email": "^1.4.2"
   }
 }

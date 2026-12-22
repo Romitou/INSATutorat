@@ -42,8 +42,8 @@ Base de données : **MariaDB** (via GORM).
 
 Avant d'installer et de lancer le projet, assurez-vous d'avoir :  
 
-- **Golang** (testé avec 1.24.0) 
-- **Node.js** (testé avec 20.11.0) et **npm** ≥ (testé avec 10.8.1)
+- **Golang** ≥ 1.26 (testé avec 1.26.12) 
+- **Node.js** ≥ 22.22.3 et **npm** (testé avec 10.9.8)
 - **MariaDB** (ou MySQL compatible)  
 - (Optionnel) un serveur web pour la version statique (NGINX, Caddy, ...)
 
